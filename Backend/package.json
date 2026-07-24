@@ -1,7 +1,7 @@
 {
-  "name": "candidate-shortlisting-backend",
+  "name": "ai-complaint-manager-backend",
   "version": "1.0.0",
-  "description": "AI-Powered Candidate Shortlisting System",
+  "description": "AI-Powered Municipal Complaint Management System",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -17,9 +17,7 @@
     "dotenv": "^16.6.1",
     "express": "^4.22.2",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^7.8.9",
-    "multer": "^2.1.1",
-    "pdf-parse": "^2.4.5"
+    "mongoose": "^7.8.9"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
