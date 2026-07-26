@@ -1,4 +1,7 @@
 const Complaint = require('../models/Complaint');
+const { getComplaintAnalysis } = require('./aiController');
+
+const VALID_PRIORITIES = ['Low', 'Medium', 'High', 'Urgent'];
 
 // @route POST /api/complaints
 // @desc Add new complaint
@@ -14,6 +17,15 @@ const addComplaint = async (req, res) => {
       });
     }
 
+    // Run AI analysis automatically at submission time, so the result is
+    // stored with the complaint instead of only existing when someone
+    // happens to click "AI Analyze" in the UI.
+    const { aiEnabled, analysis } = await getComplaintAnalysis({ title, description, category });
+
+    const priority = VALID_PRIORITIES.includes(analysis.priority)
+      ? analysis.priority
+      : 'Low';
+
     const complaint = new Complaint({
       user: userId,
       name,
@@ -22,7 +34,15 @@ const addComplaint = async (req, res) => {
       description,
       category: category || 'Other',
       location,
-      status: 'Pending'
+      status: 'Pending',
+      priority,
+      aiAnalysis: {
+        priority: analysis.priority,
+        department: analysis.department,
+        summary: analysis.summary,
+        autoResponse: analysis.autoResponse,
+        analyzedAt: new Date()
+      }
     });
 
     await complaint.save();
@@ -30,6 +50,7 @@ const addComplaint = async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Complaint registered successfully',
+      aiEnabled,
       complaint
     });
 
