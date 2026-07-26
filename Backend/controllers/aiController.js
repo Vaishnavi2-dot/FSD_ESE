@@ -1,22 +1,30 @@
 const axios = require('axios');
-const Complaint = require('../models/Complaint');
 
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
-// @route POST /api/ai/analyze
-// @desc AI Complaint Analyzer - Priority, Department, Summary
-const analyzeComplaint = async (req, res) => {
-  try {
-    const { title, description, category } = req.body;
+const DEFAULT_ANALYSIS = {
+  priority: 'Medium',
+  department: 'General Services',
+  summary: 'Complaint received for processing',
+  autoResponse: 'Thank you for your complaint. Our team will review it shortly.'
+};
 
-    if (!title || !description) {
-      return res.status(400).json({
-        success: false,
-        message: 'Title and description are required for analysis'
-      });
-    }
+// ============================================================
+// Core AI analysis logic. Not a route handler — this is the
+// shared piece used both by the on-demand "AI Analyze" button
+// (analyzeComplaint below) and automatically inside
+// complaintController.addComplaint, so the result gets stored
+// with the complaint instead of only ever being shown once and
+// discarded.
+// ============================================================
+const getComplaintAnalysis = async ({ title, description, category }) => {
+  const apiKey = process.env.OPENROUTER_API_KEY;
 
-    const prompt = `You are an AI complaint analysis system for a municipal corporation. Analyze the following complaint and return ONLY valid JSON.
+  if (!apiKey) {
+    return { aiEnabled: false, analysis: DEFAULT_ANALYSIS };
+  }
+
+  const prompt = `You are an AI complaint analysis system for a municipal corporation. Analyze the following complaint and return ONLY valid JSON.
 
 Complaint Title: ${title}
 Complaint Description: ${description}
@@ -38,21 +46,7 @@ Priority Guidelines:
 
 Departments: Water Department, Electricity Department, Sanitation Department, Road Department, Garbage Department, General Services`;
 
-    const apiKey = process.env.OPENROUTER_API_KEY;
-
-    if (!apiKey) {
-      return res.status(200).json({
-        success: true,
-        aiEnabled: false,
-        analysis: {
-          priority: 'Medium',
-          department: 'General Services',
-          summary: 'Complaint received for processing',
-          autoResponse: 'Thank you for your complaint. Our team will review it shortly.'
-        }
-      });
-    }
-
+  try {
     const response = await axios.post(OPENROUTER_API_URL, {
       model: 'google/gemini-2.0-flash-001',
       messages: [
@@ -79,23 +73,41 @@ Departments: Water Department, Electricity Department, Sanitation Department, Ro
     aiContent = aiContent.replace(/```json\n?/g, '').replace(/```\n?/g, '');
     const analysis = JSON.parse(aiContent);
 
+    return { aiEnabled: true, analysis };
+
+  } catch (error) {
+    console.error('AI Analysis error:', error.message);
+    return { aiEnabled: false, analysis: DEFAULT_ANALYSIS };
+  }
+};
+
+// @route POST /api/ai/analyze
+// @desc On-demand AI analysis (e.g. the "AI Analyze" button before submit)
+const analyzeComplaint = async (req, res) => {
+  try {
+    const { title, description, category } = req.body;
+
+    if (!title || !description) {
+      return res.status(400).json({
+        success: false,
+        message: 'Title and description are required for analysis'
+      });
+    }
+
+    const { aiEnabled, analysis } = await getComplaintAnalysis({ title, description, category });
+
     res.status(200).json({
       success: true,
-      aiEnabled: true,
+      aiEnabled,
       analysis
     });
 
   } catch (error) {
-    console.error('AI Analysis error:', error.message);
+    console.error('Analyze route error:', error.message);
     res.status(200).json({
       success: true,
       aiEnabled: false,
-      analysis: {
-        priority: 'Medium',
-        department: 'General Services',
-        summary: 'Complaint received for processing',
-        autoResponse: 'Thank you for your complaint. Our team will review it shortly.'
-      }
+      analysis: DEFAULT_ANALYSIS
     });
   }
 };
@@ -151,5 +163,6 @@ const generateSummary = async (req, res) => {
 
 module.exports = {
   analyzeComplaint,
-  generateSummary
+  generateSummary,
+  getComplaintAnalysis
 };
